@@ -6,6 +6,10 @@ export interface Pattern {
   category: string;
   message: string;
   i18nOnly?: boolean;
+  /** Only applies to Tailwind v3 and below (v4 uses logical properties here). */
+  tailwindV3Only?: boolean;
+  /** Only applies to Tailwind v4 and above. */
+  tailwindV4Only?: boolean;
 }
 
 export interface Violation {
@@ -46,14 +50,35 @@ export const PATTERNS: Pattern[] = [
   { regex: tw(String.raw`border-[lr](?:-|` + TW_END + ")"), category: "Tailwind Physical", message: "Use border-s-* / border-e-*" },
   { regex: tw(String.raw`-?scroll-[mp][lr]-`), category: "Tailwind Physical", message: "Use scroll-ms-* / scroll-me-* / scroll-ps-* / scroll-pe-*" },
 
-  // --- Tailwind space-x / divide-x (need rtl:*-reverse) ---
-  { regex: /^(?!.*\brtl:space-x-reverse\b).*?\bspace-x-(?:\d|\[|px|auto)/, category: "Tailwind Physical", message: "Add rtl:space-x-reverse (or use gap-* on flex containers) so space-x-* gaps flip in RTL" },
-  { regex: /^(?!.*\brtl:divide-x-reverse\b).*?\bdivide-x(?!-reverse\b)(?:-(?:\d|\[|px|auto))?/, category: "Tailwind Physical", message: "Add rtl:divide-x-reverse so divide-x borders flip in RTL" },
+  // --- Tailwind space-x / divide-x ---
+  // v3 and below: physical margin/border, needs rtl:*-reverse on the same line.
+  // v4 uses logical properties, so there the reverse class is the problem.
+  // Zero sizes (space-x-0 / divide-x-0) have no gap to flip and are skipped.
+  { regex: new RegExp(String.raw`^(?!.*${TW_START}rtl:space-x-reverse${TW_END}).*?${TW_START}-?space-x-(?!0${TW_END})(?:\d|\[|px|auto)`), category: "Tailwind Physical", message: "Add rtl:space-x-reverse (or use gap-* on flex containers) so space-x-* gaps flip in RTL", tailwindV3Only: true },
+  { regex: new RegExp(String.raw`^(?!.*${TW_START}rtl:divide-x-reverse${TW_END}).*?${TW_START}divide-x(?:-(?!0${TW_END})(?:\d|\[|px|auto)|${TW_END})`), category: "Tailwind Physical", message: "Add rtl:divide-x-reverse so divide-x borders flip in RTL", tailwindV3Only: true },
+  { regex: tw(String.raw`rtl:(?:space|divide)-x-reverse` + TW_END), category: "Tailwind Physical", message: "Remove rtl:space-x-reverse / rtl:divide-x-reverse: Tailwind v4 space-x-* / divide-x-* already use logical properties", tailwindV4Only: true },
 
   // --- Hardcoded RTL text (i18n mode only) ---
   { regex: /[>}]\s{0,20}[^<{]{0,500}[֐-׿]{2,}/, category: "Hardcoded Hebrew", message: "Hardcoded Hebrew text — extract to i18n translation function", i18nOnly: true },
   { regex: /[>}]\s{0,20}[^<{]{0,500}[؀-ۿ]{2,}/, category: "Hardcoded Arabic", message: "Hardcoded Arabic/Persian text — extract to i18n translation function", i18nOnly: true },
 ];
+
+/**
+ * Patterns active for a project. Tailwind v4 space-x-* / divide-x-* use logical
+ * properties, so the v3 missing-reverse check is dropped there and the v4
+ * unnecessary-reverse check takes its place. Unknown version keeps v3 behaviour.
+ */
+export function filterPatterns(
+  patterns: Pattern[],
+  opts: { enforceI18n: boolean; tailwindMajor: number | null },
+): Pattern[] {
+  return patterns.filter((p) => {
+    if (p.i18nOnly && !opts.enforceI18n) return false;
+    if (p.tailwindV3Only && opts.tailwindMajor !== null && opts.tailwindMajor >= 4) return false;
+    if (p.tailwindV4Only && (opts.tailwindMajor === null || opts.tailwindMajor < 4)) return false;
+    return true;
+  });
+}
 
 export const SKIP_DIRS = new Set([
   "node_modules", ".git", "dist", "build", "out", "coverage",

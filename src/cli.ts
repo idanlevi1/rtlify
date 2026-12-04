@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { createInterface } from "node:readline";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PATTERNS, collectFiles, scanContent, type Violation } from "./scanner.js";
+import { PATTERNS, collectFiles, filterPatterns, scanContent, type Violation } from "./scanner.js";
 import { MARKER, TARGETS, detectTargets, type Target } from "./targets.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -296,11 +296,27 @@ function sanitizeForTerminal(s: string): string {
 const EXIT_VIOLATIONS = 1;
 const EXIT_NO_FILES = 2;
 
+/** Tailwind major version from the project package.json, or null when unknown. */
+async function detectTailwindMajor(cwd: string): Promise<number | null> {
+  try {
+    const pkg = JSON.parse(await readFile(resolve(cwd, "package.json"), "utf-8"));
+    const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+    // v4 splits into @tailwindcss/* packages (postcss, vite, cli, ...).
+    if (Object.keys(deps).some((d) => d.startsWith("@tailwindcss/"))) return 4;
+    const range = deps["tailwindcss"];
+    const major = typeof range === "string" ? range.match(/\d+/)?.[0] : undefined;
+    return major ? parseInt(major, 10) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function check(args: string[]) {
   const cwd = process.cwd();
   const json = flag(args, "json");
   const config = await readConfig();
-  const activePatterns = config.enforceI18n ? PATTERNS : PATTERNS.filter((p) => !p.i18nOnly);
+  const tailwindMajor = await detectTailwindMajor(cwd);
+  const activePatterns = filterPatterns(PATTERNS, { enforceI18n: config.enforceI18n, tailwindMajor });
   const mode = config.enforceI18n ? "i18n" : "hardcoded";
   const paths = positionals(args);
 
