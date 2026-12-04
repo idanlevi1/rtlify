@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PATTERNS, scanContent, collectFiles, isInside, isScannable } from "../dist/scanner.js";
+import { PATTERNS, filterPatterns, scanContent, collectFiles, isInside, isScannable } from "../dist/scanner.js";
 
-const LAYOUT = PATTERNS.filter((p) => !p.i18nOnly);
+const LAYOUT = filterPatterns(PATTERNS, { enforceI18n: false, tailwindMajor: 3 });
+const LAYOUT_V4 = filterPatterns(PATTERNS, { enforceI18n: false, tailwindMajor: 4 });
 const flagged = (src, patterns = LAYOUT) => scanContent(src, patterns).length > 0;
 
 test("flags physical CSS (kebab-case)", () => {
@@ -74,6 +75,28 @@ test("does not flag space-x-* / divide-x-* with rtl:*-reverse", () => {
     '<div className="divide-x-reverse" />',
     '<div className="flex space-x-4 rtl:space-x-reverse divide-x-2 rtl:divide-x-reverse" />',
   ]) assert.equal(flagged(src), false, src);
+});
+
+test("space-x-* / divide-x-* are not flagged on Tailwind v4, reverse class is", () => {
+  for (const src of [
+    '<div className="flex space-x-4" />',
+    '<div className="divide-x-2" />',
+  ]) assert.equal(flagged(src, LAYOUT_V4), false, src);
+  for (const src of [
+    '<div className="flex space-x-4 rtl:space-x-reverse" />',
+    '<div className="divide-x-2 rtl:divide-x-reverse" />',
+  ]) assert.ok(flagged(src, LAYOUT_V4), src);
+});
+
+test("space-x / divide-x boundaries and zero sizes are not flagged", () => {
+  for (const src of [
+    '<div className="divide-xyz" />',
+    '<div className="my-space-x-4" />',
+    ".space-x-4 { color: red; }",
+    '<div className="flex space-x-0" />',
+    '<div className="divide-x-0" />',
+  ]) assert.equal(flagged(src), false, src);
+  assert.ok(flagged('<div className="flex space-x-0.5" />'));
 });
 
 test("scans export lines", () => {
