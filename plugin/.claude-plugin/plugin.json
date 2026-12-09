@@ -1,6 +1,6 @@
 {
   "name": "rtlify",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Scan and fix RTL violations: logical CSS, Tailwind, React Native styles, icon flipping and bidi text",
   "author": {
     "name": "Idan Levi",

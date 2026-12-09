@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 ### Added
 - `check` flags Tailwind `space-x-*` / `divide-x-*` without `rtl:space-x-reverse` / `rtl:divide-x-reverse` on Tailwind v3, and flags those reverse classes as unnecessary on v4, where the utilities already use logical properties ([#3](https://github.com/idanlevi1/rtlify/issues/3), [#8](https://github.com/idanlevi1/rtlify/pull/8), thanks [@haseemajaz](https://github.com/haseemajaz)).
