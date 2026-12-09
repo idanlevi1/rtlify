@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PATTERNS, filterPatterns, scanContent, collectFiles, isInside, isScannable } from "../dist/scanner.js";
+import { PATTERNS, filterPatterns, majorOf, detectTailwindMajor, scanContent, collectFiles, isInside, isScannable } from "../dist/scanner.js";
 
 const LAYOUT = filterPatterns(PATTERNS, { enforceI18n: false, tailwindMajor: 3 });
 const LAYOUT_V4 = filterPatterns(PATTERNS, { enforceI18n: false, tailwindMajor: 4 });
@@ -86,6 +86,59 @@ test("space-x-* / divide-x-* are not flagged on Tailwind v4, reverse class is", 
     '<div className="flex space-x-4 rtl:space-x-reverse" />',
     '<div className="divide-x-2 rtl:divide-x-reverse" />',
   ]) assert.ok(flagged(src, LAYOUT_V4), src);
+});
+
+test("unknown Tailwind version skips both space-x / divide-x checks", () => {
+  const unknown = filterPatterns(PATTERNS, { enforceI18n: false, tailwindMajor: null });
+  for (const src of [
+    '<div className="flex space-x-4" />',
+    '<div className="divide-x-2" />',
+    '<div className="flex space-x-4 rtl:space-x-reverse" />',
+  ]) assert.equal(flagged(src, unknown), false, src);
+  assert.ok(flagged('<div className="ml-4" />', unknown), "other Tailwind checks still run");
+});
+
+test("majorOf reads versions and ranges", () => {
+  for (const [spec, major] of [
+    ["3.4.1", 3], ["^3.4.1", 3], ["~4.0.0", 4], [">=3.3.0", 3], ["4.0.0-beta.1", 4], ["v4", 4], ["4", 4],
+    ["npm:tailwindcss@^3.4.0", 3], ["workspace:^4.1.0", 4],
+    ["latest", null], ["*", null], ["workspace:*", null], ["github:tailwindlabs/tailwindcss", null], [undefined, null], [4, null],
+  ]) assert.equal(majorOf(spec), major, String(spec));
+});
+
+async function tree(files) {
+  const dir = await mkdtemp(join(tmpdir(), "rtlify-tw-"));
+  for (const [name, content] of Object.entries(files)) {
+    await mkdir(join(dir, name, ".."), { recursive: true });
+    await writeFile(join(dir, name), typeof content === "string" ? content : JSON.stringify(content));
+  }
+  return dir;
+}
+
+test("detectTailwindMajor reads package.json, installed version, and walks up", async () => {
+  const cases = [
+    [{ "package.json": { devDependencies: { tailwindcss: "^3.4.1" } } }, ".", 3],
+    [{ "package.json": { dependencies: { tailwindcss: "^4.1.0" } } }, ".", 4],
+    [{ "package.json": { devDependencies: { tailwindcss: "latest", "@tailwindcss/vite": "latest" } } }, ".", 4],
+    [{ "package.json": { devDependencies: { "@tailwindcss/postcss": "^4.0.0" } } }, ".", 4],
+    [{ "package.json": { peerDependencies: { tailwindcss: "^3.0.0" } } }, ".", 3],
+    // Installed version beats a vague declared range.
+    [{ "package.json": { devDependencies: { tailwindcss: "latest" } }, "node_modules/tailwindcss/package.json": { version: "3.4.17" } }, ".", 3],
+    // Monorepo: run from a sub-package, Tailwind hoisted to the root.
+    [{ "package.json": { private: true }, "node_modules/tailwindcss/package.json": { version: "4.1.3" }, "apps/web/package.json": { name: "web" }, "apps/web/src/a.tsx": "" }, "apps/web/src", 4],
+    // Unknown.
+    [{ "package.json": { devDependencies: { tailwindcss: "latest" } } }, ".", null],
+    [{ "package.json": "{not json" }, ".", null],
+    [{ "src/a.tsx": "" }, "src", null],
+  ];
+  for (const [files, sub, expected] of cases) {
+    const dir = await tree(files);
+    try {
+      assert.equal(await detectTailwindMajor(join(dir, sub)), expected, JSON.stringify(files));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
 });
 
 test("space-x / divide-x boundaries and zero sizes are not flagged", () => {

@@ -36,6 +36,23 @@ test("unknown command exits 1", () => {
   assert.equal(run(tmpdir(), "nope").status, 1);
 });
 
+test("check runs space-x / divide-x checks only when the Tailwind version is known", async () => {
+  const src = { "App.tsx": "const x = <div className=\"flex space-x-4\" />;\n" };
+  const cases = [
+    [{}, 0],
+    [{ "package.json": JSON.stringify({ devDependencies: { tailwindcss: "^3.4.1" } }) }, 1],
+    [{ "package.json": JSON.stringify({ devDependencies: { tailwindcss: "^4.1.0" } }) }, 0],
+  ];
+  for (const [extra, status] of cases) {
+    const dir = await project({ ...src, ...extra });
+    try {
+      assert.equal(run(dir, "check").status, status, JSON.stringify(extra));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+});
+
 test("check finds files and exits 1 on violations (issue #1)", async () => {
   const dir = await project({ "App.tsx": "const x = <div className=\"ml-4\" />;\n", "src/s.css": ".a { margin-left: 0 }\n" });
   try {

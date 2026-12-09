@@ -107,11 +107,14 @@ The `check` command's patterns live in `PATTERNS` (`src/scanner.ts`):
 - Physical CSS, kebab-case (`margin-left`, `border-top-left-radius`, `text-align: left`, `float: right`, `left:`/`right:`)
 - Physical styles, camelCase for inline styles and React Native (`marginLeft`, `paddingRight`, `borderTopLeftRadius`, `textAlign: 'left'`)
 - Physical Tailwind (`ml-*`, `ml-auto`, `left-*`, `text-left`, `float-right`, `clear-left`, `rounded-l`, `rounded-tl-*`, `border-l`, `scroll-ml-*`) including variants (`md:`) and `!important`
+- Tailwind `space-x-*` / `divide-x-*`, version-dependent: on v3 flagged without `rtl:*-reverse` (`tailwindV3Only`), on v4 the `rtl:*-reverse` class itself is flagged (`tailwindV4Only`). `detectTailwindMajor()` finds the version (installed `node_modules/tailwindcss`, then `package.json`, walking up); `filterPatterns()` drops both checks when it returns `null`
 - 2 hardcoded text patterns (Hebrew `[\u0590-\u05FF]`, Arabic `[\u0600-\u06FF]`) — only active when `enforceI18n: true`
 
 Lines over 2000 characters are skipped (ReDoS prevention). Comment lines and `import`/`require`/`@import` lines are skipped. Inline comments are stripped before matching (URLs like `https://` are kept). `rtlify-ignore`, `rtlify-ignore-next-line` and `rtlify-ignore-file` comments silence findings. Symlinks are resolved and verified to stay within the project root using `path.relative` (works with Windows `\` paths). Every pattern has a test in `test/scanner.test.mjs` — add one when you add a pattern.
 
 ## Gotchas for Contributors
+
+**Tailwind version matters.** Some utilities changed from physical to logical properties in v4 (`space-x-*`, `divide-x-*`). A check that is right for v3 can push v4 users into the bug it targets, so mark such patterns `tailwindV3Only` / `tailwindV4Only`; they only run when the version is known.
 
 **Hebrew detection is single-line.** The regex `/[>}]\s{0,20}[^<{]{0,500}[\u0590-\u05FF]{2,}/` requires a `>` or `}` on the same line as the Hebrew text. Multi-line JSX where the opening tag and text are on separate lines won't match.
 

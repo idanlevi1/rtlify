@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `check` flags Tailwind `space-x-*` / `divide-x-*` without `rtl:space-x-reverse` / `rtl:divide-x-reverse` on Tailwind v3, and flags those reverse classes as unnecessary on v4, where the utilities already use logical properties ([#3](https://github.com/idanlevi1/rtlify/issues/3), [#8](https://github.com/idanlevi1/rtlify/pull/8), thanks [@haseemajaz](https://github.com/haseemajaz)).
+- Tailwind version detection reads the installed `node_modules/tailwindcss` version and `package.json` (dependencies, devDependencies, peerDependencies, `@tailwindcss/*`), walking up from the current folder so monorepos and subfolders work.
+
+### Changed
+- When the Tailwind version can't be detected, the `space-x-*` / `divide-x-*` checks are skipped instead of assuming v3, so v4 projects are never told to add `rtl:*-reverse`.
+
 ## 0.4.0
 
 ### Fixed

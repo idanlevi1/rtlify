@@ -1,5 +1,5 @@
-import { readdir, realpath, stat } from "node:fs/promises";
-import { extname, isAbsolute, join, relative, resolve } from "node:path";
+import { readFile, readdir, realpath, stat } from "node:fs/promises";
+import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 
 export interface Pattern {
   regex: RegExp;
@@ -65,19 +65,64 @@ export const PATTERNS: Pattern[] = [
 
 /**
  * Patterns active for a project. Tailwind v4 space-x-* / divide-x-* use logical
- * properties, so the v3 missing-reverse check is dropped there and the v4
- * unnecessary-reverse check takes its place. Unknown version keeps v3 behaviour.
+ * properties, so the v3 missing-reverse check only runs when the project is known
+ * to be on v3 or below, and the v4 unnecessary-reverse check only on v4+. When the
+ * version is unknown both are skipped: suggesting rtl:*-reverse to a v4 project
+ * would introduce the bug it is meant to prevent.
  */
 export function filterPatterns(
   patterns: Pattern[],
   opts: { enforceI18n: boolean; tailwindMajor: number | null },
 ): Pattern[] {
+  const major = opts.tailwindMajor;
   return patterns.filter((p) => {
     if (p.i18nOnly && !opts.enforceI18n) return false;
-    if (p.tailwindV3Only && opts.tailwindMajor !== null && opts.tailwindMajor >= 4) return false;
-    if (p.tailwindV4Only && (opts.tailwindMajor === null || opts.tailwindMajor < 4)) return false;
+    if (p.tailwindV3Only && (major === null || major >= 4)) return false;
+    if (p.tailwindV4Only && (major === null || major < 4)) return false;
     return true;
   });
+}
+
+/** Major version from a version or range ("^3.4.1", "~4.0.0-beta.1", "npm:tailwindcss@^3", "workspace:^4"). */
+export function majorOf(spec: unknown): number | null {
+  if (typeof spec !== "string") return null;
+  const m = spec.trim().replace(/^(?:npm:.+@|workspace:)/, "").match(/^[\^~=>v\s]*(\d+)(?:[.\s-]|$)/);
+  return m ? parseInt(m[1], 10) : null;
+}
+
+async function readJson(file: string): Promise<Record<string, any> | null> {
+  try {
+    const value = JSON.parse(await readFile(file, "utf-8"));
+    return value && typeof value === "object" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Tailwind major version for the project at `cwd`, or null when it can't be told.
+ * Walks up from `cwd` (so monorepo roots and subfolders work). In each folder the
+ * installed `node_modules/tailwindcss` version wins, then the declared range in
+ * package.json, then any `@tailwindcss/*` dependency (v4-only packages).
+ */
+export async function detectTailwindMajor(cwd: string): Promise<number | null> {
+  let dir = resolve(cwd);
+  for (;;) {
+    const installed = majorOf((await readJson(join(dir, "node_modules", "tailwindcss", "package.json")))?.version);
+    if (installed !== null) return installed;
+
+    const pkg = await readJson(join(dir, "package.json"));
+    if (pkg) {
+      const deps: Record<string, unknown> = { ...pkg.peerDependencies, ...pkg.devDependencies, ...pkg.dependencies };
+      const declared = majorOf(deps.tailwindcss);
+      if (declared !== null) return declared;
+      if (Object.keys(deps).some((d) => d.startsWith("@tailwindcss/"))) return 4;
+    }
+
+    const parent = dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
 }
 
 export const SKIP_DIRS = new Set([
