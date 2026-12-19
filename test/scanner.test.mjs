@@ -204,6 +204,56 @@ test("hardcoded Hebrew/Arabic only in i18n mode", () => {
   assert.equal(scanContent(src, PATTERNS).length, 2);
 });
 
+test("flags standalone JSX text lines only in i18n mode", () => {
+  const src = [
+    "const greeting = (",
+    "  <>",
+    "    <p>",
+    "",
+    "       ברוכים הבאים   ",
+    "      שלום עולם",
+    "    </p>",
+    "    <Label",
+    '      greeting="welcome"',
+    "    >",
+    "\tمرحبا بالعالم\t",
+    "    </Label>",
+    "  </>",
+    ");",
+  ].join("\r\n");
+  const i18n = filterPatterns(PATTERNS, { enforceI18n: true, tailwindMajor: null });
+  assert.deepEqual(scanContent(src, i18n).map(({ line, content, category }) => [line, content, category]), [
+    [5, "ברוכים הבאים", "Hardcoded Hebrew"],
+    [6, "שלום עולם", "Hardcoded Hebrew"],
+    [11, "مرحبا بالعالم", "Hardcoded Arabic"],
+  ]);
+  assert.deepEqual(scanContent(src, LAYOUT), []);
+});
+
+test("distinguishes standalone JSX text from comments and translation calls", () => {
+  const i18n = filterPatterns(PATTERNS, { enforceI18n: true, tailwindMajor: null });
+  for (const src of [
+    "const note = 0; // return <p>\nשלום עולם",
+    "const note = 0; /*\n  <p>\n  שלום עולם\n  </p>\n*/",
+    "<!--\n<p>\nمرحبا بالعالم\n</p>\n-->",
+    "<p>\n  {/*\n    <strong>\n    ברוכים הבאים\n    </strong>\n  */}\n</p>",
+    '<p>\n  {t(\n    "שלום עולם"\n  )}\n</p>',
+    "const slogan = t(\x60\n  <p>\n  مرحبا بالعالم\n  </p>\n\x60);",
+  ]) assert.deepEqual(scanContent(src, i18n), [], src);
+
+  const afterComment = "<p>\n  {/* comment */}\n  שלום עולם\n</p>";
+  assert.deepEqual(scanContent(afterComment, i18n).map(({ line }) => line), [3]);
+});
+
+test("does not infer JSX text after closing tags, self-closing tags, or comparisons", () => {
+  const i18n = filterPatterns(PATTERNS, { enforceI18n: true, tailwindMajor: null });
+  for (const src of [
+    "<Icon />\nשלום עולם",
+    "</p>\nمرحبا بالعالم",
+    "const limit = first >\nأربعة;",
+  ]) assert.deepEqual(scanContent(src, i18n), [], src);
+});
+
 test("isInside works for nested, equal and outside paths", () => {
   const root = join(tmpdir(), "proj");
   assert.ok(isInside(root, root));
