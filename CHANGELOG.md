@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+
+### Fixed
+- i18n mode now flags hardcoded Hebrew/Arabic text that sits on its own line inside a JSX element (e.g. `<p>` on one line, the text on the next). Comments, template strings and `t(...)` calls are ignored, and hardcoded mode is unchanged ([#6](https://github.com/idanlevi1/rtlify/issues/6), [#10](https://github.com/idanlevi1/rtlify/pull/10), thanks [@Roronoa-Donald](https://github.com/Roronoa-Donald)).
+
 ## 0.5.0
 
 ### Added
