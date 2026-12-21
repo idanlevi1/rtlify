@@ -159,6 +159,21 @@ function isCommentLine(line: string): boolean {
   return /^\s*\*(?:\s|\/|$)/.test(line) && !line.includes("{");
 }
 
+/**
+ * A line that reads as JSX text, alone or around `{expression}` parts (`שלום {name}`): no tag, quote or template
+ * literal, no `t(...)` call, and every brace closed on the same line. An expression that runs on to the next line, or
+ * holds a string, is left alone.
+ */
+function isJsxTextLine(text: string): boolean {
+  if (/[<>"'\x60]/.test(text) || /\bt\s*\(/.test(text)) return false;
+  let rest = text;
+  for (let before = ""; before !== rest; ) {
+    before = rest;
+    rest = rest.replace(/\{[^{}]*\}/g, "");
+  }
+  return !/[{}]/.test(rest);
+}
+
 // Track only enough JSX context for plain text immediately inside an opening
 // tag. Do not feed comments or template strings into the added context.
 function standaloneJsxTextLines(lines: string[]): Set<number> {
@@ -215,7 +230,7 @@ function standaloneJsxTextLines(lines: string[]): Set<number> {
     code = code.trim();
     if (!code) continue;
     const wasAfterOpeningTag: boolean = afterOpeningTag;
-    if (!inOpeningTag && afterOpeningTag && !/[<>{}"'\x60]/.test(text) && !/\bt\s*\(/.test(text)) {
+    if (!inOpeningTag && afterOpeningTag && isJsxTextLine(text)) {
       result.add(i);
       continue;
     }
