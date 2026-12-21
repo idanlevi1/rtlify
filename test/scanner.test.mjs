@@ -249,9 +249,30 @@ test("does not infer JSX text after closing tags, self-closing tags, or comparis
   const i18n = filterPatterns(PATTERNS, { enforceI18n: true, tailwindMajor: null });
   for (const src of [
     "<Icon />\nשלום עולם",
+    "<Icon\n  size={16}\n/>\nשלום עולם",
     "</p>\nمرحبا بالعالم",
     "const limit = first >\nأربعة;",
   ]) assert.deepEqual(scanContent(src, i18n), [], src);
+});
+
+test("flags JSX text after a self-closing tag inside an open element", () => {
+  const i18n = filterPatterns(PATTERNS, { enforceI18n: true, tailwindMajor: null });
+  const src = [
+    "<p>",
+    "  שורה א",
+    "  <br />",
+    "  שורה ב",
+    "  <Icon",
+    '    name="x"',
+    "  />",
+    "  שורה ג",
+    "</p>",
+  ].join("\n");
+  assert.deepEqual(scanContent(src, i18n).map(({ line, content, category }) => [line, content, category]), [
+    [2, "שורה א", "Hardcoded Hebrew"],
+    [4, "שורה ב", "Hardcoded Hebrew"],
+    [8, "שורה ג", "Hardcoded Hebrew"],
+  ]);
 });
 
 test("isInside works for nested, equal and outside paths", () => {

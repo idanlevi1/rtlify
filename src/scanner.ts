@@ -214,13 +214,19 @@ function standaloneJsxTextLines(lines: string[]): Set<number> {
     }
     code = code.trim();
     if (!code) continue;
-    if (afterOpeningTag && !/[<>{}"'\x60]/.test(text) && !/\bt\s*\(/.test(text)) {
+    const wasAfterOpeningTag: boolean = afterOpeningTag;
+    if (!inOpeningTag && afterOpeningTag && !/[<>{}"'\x60]/.test(text) && !/\bt\s*\(/.test(text)) {
       result.add(i);
       continue;
     }
     const opening: boolean = inOpeningTag || jsxOpen.test(code);
+    const selfClosing = opening && code.endsWith("/>");
     inOpeningTag = opening && !code.includes(">");
-    afterOpeningTag = opening && code.endsWith(">") && !code.endsWith("/>") && !/<\/[\w.:-]*\s*>$/.test(code);
+    if (!inOpeningTag) {
+      afterOpeningTag = selfClosing
+        ? wasAfterOpeningTag
+        : opening && code.endsWith(">") && !/<\/[\w.:-]*\s*>$/.test(code);
+    }
   }
   return result;
 }
