@@ -159,10 +159,77 @@ function isCommentLine(line: string): boolean {
   return /^\s*\*(?:\s|\/|$)/.test(line) && !line.includes("{");
 }
 
+// Track only enough JSX context for plain text immediately inside an opening
+// tag. Do not feed comments or template strings into the added context.
+function standaloneJsxTextLines(lines: string[]): Set<number> {
+  const result = new Set<number>();
+  const jsxOpen = /(?:^|[=([{?:]|=>|&&|\|\||\breturn)\s*<(?:[a-z][\w.:-]*(?=[\s/>]|$)|(?=>))/i;
+  let inOpeningTag = false;
+  let afterOpeningTag = false;
+  let blockEnd: "*/" | "-->" | undefined;
+  let inTemplate = false;
+
+  for (const [i, line] of lines.entries()) {
+    if (line.length > MAX_LINE_LENGTH) {
+      inOpeningTag = afterOpeningTag = false;
+      continue;
+    }
+    const text = line.trim();
+    let code = text.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, "");
+    if (blockEnd) {
+      const end = code.indexOf(blockEnd);
+      if (end === -1) continue;
+      code = code.slice(end + blockEnd.length).replace(/^\s*}/, "").trim();
+      blockEnd = undefined;
+    }
+
+    if (!inTemplate) {
+      const comment = /\/\*|<!--|(?<![:\w"'\x60/])\/\//;
+      for (let marker = comment.exec(code); marker; marker = comment.exec(code)) {
+        const start = marker.index;
+        if (marker[0] === "//") {
+          code = code.slice(0, start);
+          break;
+        }
+        const close = marker[0] === "/*" ? "*/" : "-->";
+        const end = code.indexOf(close, start + marker[0].length);
+        const prefix = code.slice(0, start);
+        const jsxComment = close === "*/" && /\{\s*$/.test(prefix);
+        const before = jsxComment ? prefix.replace(/\{\s*$/, "") : prefix;
+        if (end === -1) {
+          blockEnd = close;
+          code = before;
+          break;
+        }
+        const after = code.slice(end + close.length);
+        code = before + (jsxComment ? after.replace(/^\s*}/, "") : after);
+      }
+    }
+
+    const toggle = (code.match(/(?<!\\)\x60/g)?.length ?? 0) % 2 !== 0;
+    if (inTemplate || toggle) {
+      if (toggle) inTemplate = !inTemplate;
+      inOpeningTag = afterOpeningTag = false;
+      continue;
+    }
+    code = code.trim();
+    if (!code) continue;
+    if (afterOpeningTag && !/[<>{}"'\x60]/.test(text) && !/\bt\s*\(/.test(text)) {
+      result.add(i);
+      continue;
+    }
+    const opening: boolean = inOpeningTag || jsxOpen.test(code);
+    inOpeningTag = opening && !code.includes(">");
+    afterOpeningTag = opening && code.endsWith(">") && !code.endsWith("/>") && !/<\/[\w.:-]*\s*>$/.test(code);
+  }
+  return result;
+}
+
 export function scanContent(content: string, patterns: Pattern[]): Violation[] {
   const violations: Violation[] = [];
   const lines = content.split(/\r?\n/);
   if (lines.slice(0, 5).some((l) => l.includes(IGNORE_FILE))) return violations;
+  const jsxTextLines = patterns.some((p) => p.i18nOnly) ? standaloneJsxTextLines(lines) : undefined;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -179,7 +246,8 @@ export function scanContent(content: string, patterns: Pattern[]): Violation[] {
       .replace(/(?<![:\w"'`/])\/\/.*$/, "");
 
     for (const pattern of patterns) {
-      if (pattern.regex.test(cleaned)) {
+      const candidate = pattern.i18nOnly && jsxTextLines?.has(i) ? ">" + cleaned.trim() : cleaned;
+      if (pattern.regex.test(candidate)) {
         violations.push({ line: i + 1, content: line.trim(), category: pattern.category, message: pattern.message });
         break;
       }
