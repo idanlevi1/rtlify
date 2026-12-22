@@ -296,6 +296,23 @@ function sanitizeForTerminal(s: string): string {
 const EXIT_VIOLATIONS = 1;
 const EXIT_NO_FILES = 2;
 
+function checkIgnorePatterns(args: string[]): string[] {
+  const patterns: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === "--ignore") {
+      const value = args[++i];
+      if (!value || value.startsWith("-")) throw new Error("--ignore requires a pattern");
+      patterns.push(value);
+    } else if (arg.startsWith("--ignore=")) {
+      const value = arg.slice("--ignore=".length);
+      if (!value) throw new Error("--ignore requires a pattern");
+      patterns.push(value);
+    }
+  }
+  return patterns;
+}
+
 async function check(args: string[]) {
   const cwd = process.cwd();
   const json = flag(args, "json");
@@ -303,9 +320,10 @@ async function check(args: string[]) {
   const tailwindMajor = await detectTailwindMajor(cwd);
   const activePatterns = filterPatterns(PATTERNS, { enforceI18n: config.enforceI18n, tailwindMajor });
   const mode = config.enforceI18n ? "i18n" : "hardcoded";
-  const paths = positionals(args);
+  const ignore = checkIgnorePatterns(args);
+  const paths = positionals(args, ["ignore"]);
 
-  const files = await collectFiles(cwd, paths.length ? paths : ["."]);
+  const files = await collectFiles(cwd, paths.length ? paths : ["."], ignore);
   const results: { file: string; violations: Violation[] }[] = [];
   for (const filePath of files) {
     const violations = scanContent(await readFile(filePath, "utf-8"), activePatterns);
@@ -400,7 +418,7 @@ function printUsage() {
   console.log("");
   console.log(`    ${BOLD}init${RESET} ${DIM}[--i18n | --hardcoded] [--editors claude,cursor,...] [--no-skill]${RESET}`);
   console.log(`             Set up RTLify in this project (auto-detects editors)`);
-  console.log(`    ${BOLD}check${RESET} ${DIM}[paths...] [--json]${RESET}`);
+  console.log(`    ${BOLD}check${RESET} ${DIM}[paths...] [--json] [--ignore <pattern> ...]${RESET}`);
   console.log(`             Scan for RTL violations — exit 1 on violations, 2 if no files`);
   console.log(`    ${BOLD}fix${RESET}      Print (and copy) a fix prompt for any AI editor`);
   console.log(`    ${BOLD}help${RESET}     Show this message   ${BOLD}--version${RESET}  Print version`);

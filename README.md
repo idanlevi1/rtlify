@@ -200,6 +200,20 @@ npx rtlify-ai check src/ app/     # only these paths
 npx rtlify-ai check --json        # machine-readable report
 ```
 
+Exclude generated files or vendored components with a repeatable `--ignore`
+flag. Patterns are case-sensitive and relative to the project root even
+when you pass a narrower path to `check`. Use `/` as the separator and quote
+globs so the shell does not expand them before RTLify sees them:
+
+```bash
+npx rtlify-ai check src/ --ignore "src/vendor" --ignore "src/**/*.generated.tsx"
+```
+
+A directory match excludes everything under it, including files passed
+explicitly. `*` matches zero or more characters within one path component,
+`?` matches one character within a component, and `**` as a whole component
+matches zero or more directories. Built-in directory exclusions still apply.
+
 | Exit code | Meaning |
 |---|---|
 | `0` | No violations |

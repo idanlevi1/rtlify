@@ -89,6 +89,53 @@ test("check --json and path arguments", async () => {
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+test("check accepts repeated ignore patterns without treating them as targets", async () => {
+  const violation = ".a { margin-left: 0 }\n";
+  const dir = await project({
+    "src/vendor/Library.css": violation,
+    "src/vendor-extra/Keep.css": violation,
+    "src/generated.css": violation,
+    "src/nested/more/generated.css": violation,
+    "other/NotSelected.css": violation,
+    "src/Library[1]/Literal.css": violation,
+    "src/letters/Skip-a.css": violation,
+    "src/letters/Skip-wide.css": ".a { margin-inline-start: 0 }\n",
+  });
+  try {
+    const r = run(dir, "check", "--ignore", "src/vendor", "src", "--json",
+      "--ignore=src/**/generated.css", "--ignore", "src/Library[1]/",
+      "--ignore", "src/letters/Skip-?.css");
+    assert.equal(r.status, 1, r.stderr);
+    const report = JSON.parse(r.stdout);
+    assert.equal(report.filesScanned, 2);
+    assert.deepEqual(report.violations.map(v => v.file), ["src/vendor-extra/Keep.css"]);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("check still ignores explicitly selected children of an ignored directory", async () => {
+  const dir = await project({ "vendor/ui/Lib.css": ".a { padding-right: 1px }\n" });
+  try {
+    const r = run(dir, "check", "vendor/ui/Lib.css", "--json", "--ignore", "./vendor/");
+    assert.equal(r.status, 2, r.stderr);
+    assert.equal(JSON.parse(r.stdout).filesScanned, 0);
+    const all = run(dir, "check", "--ignore=**", "--json");
+    assert.equal(all.status, 2, all.stderr);
+    assert.equal(JSON.parse(all.stdout).filesScanned, 0);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("check reports empty, missing and non-project-relative ignore patterns", async () => {
+  const dir = await project({ "App.css": ".a { margin-inline-start: 0 }\n" });
+  try {
+    for (const args of [["--ignore"], ["--ignore="], ["--ignore", "--json"], ["--ignore", "../other"],
+      ["--ignore=/root"], ["--ignore=C:/vendor"]]) {
+      const r = run(dir, "check", ...args);
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /--ignore .*pattern/);
+    }
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 test("init writes rules, respects mode flags, and is idempotent", async () => {
   const dir = await project({ "CLAUDE.md": "# Project\n" });
   try {
