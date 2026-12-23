@@ -245,6 +245,30 @@ test("distinguishes standalone JSX text from comments and translation calls", ()
   assert.deepEqual(scanContent(afterComment, i18n).map(({ line }) => line), [3]);
 });
 
+test("flags JSX text lines that also hold an expression (#11)", () => {
+  const i18n = filterPatterns(PATTERNS, { enforceI18n: true, tailwindMajor: null });
+  const lines = (src) => scanContent(src, i18n).map(({ line, category }) => [line, category]);
+  assert.deepEqual(lines("<p>\n  שלום {name}\n</p>"), [[2, "Hardcoded Hebrew"]]);
+  assert.deepEqual(lines("<p>\n  {count} مرحبا بالعالم\n</p>"), [[2, "Hardcoded Arabic"]]);
+  assert.deepEqual(lines("<p>\n  שלום {user.first} ו{user.last}\n  ברוכים הבאים\n</p>"), [
+    [2, "Hardcoded Hebrew"],
+    [3, "Hardcoded Hebrew"],
+  ]);
+  assert.deepEqual(lines("<p>\n  שלום {format({ name })}\n</p>"), [[2, "Hardcoded Hebrew"]]);
+  assert.deepEqual(scanContent("<p>\n  שלום {name}\n</p>", LAYOUT), []);
+});
+
+test("leaves expression-only and translation lines inside JSX unflagged", () => {
+  const i18n = filterPatterns(PATTERNS, { enforceI18n: true, tailwindMajor: null });
+  for (const src of [
+    "<p>\n  {t('greeting')}\n</p>",
+    "<p>\n  {t('greeting')} {t('name')}\n</p>",
+    "<p>\n  {name}\n</p>",
+    '<p>\n  {t("greeting", { name: "שלום" })}\n</p>',
+    "<p>\n  {\n    name\n  }\n</p>",
+  ]) assert.deepEqual(scanContent(src, i18n), [], src);
+});
+
 test("does not infer JSX text after closing tags, self-closing tags, or comparisons", () => {
   const i18n = filterPatterns(PATTERNS, { enforceI18n: true, tailwindMajor: null });
   for (const src of [
