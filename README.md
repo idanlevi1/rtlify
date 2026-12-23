@@ -105,6 +105,7 @@ Every AI coding agent is trained on LTR codebases. Ask it to build an RTL interf
 
 ## What's New
 
+- **v0.6.0** — `check --ignore <pattern>` (repeatable, `*` / `?` / `**` globs) skips generated or vendored files. i18n mode also catches text mixed with `{expressions}` and text after `<br />` inside an element.
 - **v0.5.1** — In i18n mode, `check` now flags hardcoded Hebrew/Arabic text on its own line inside a JSX element (opening tag on one line, text on the next). Comments, template strings and `t(...)` calls are ignored.
 - **v0.5.0** — `space-x-*` / `divide-x-*` checks follow your Tailwind version: on v3 a missing `rtl:*-reverse` is flagged, on v4 the `rtl:*-reverse` class itself is flagged (v4 already flips in RTL), and if the version can't be detected both checks are skipped. [Details](#step-2---the-audit)
 

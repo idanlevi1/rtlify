@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+### Added
+- `check --ignore <pattern>` excludes files and folders from the scan. It can be repeated, `--ignore=<pattern>` also works, and it supports `*`, `?` and `**` globs. Patterns are project-relative and anchored at the root, so use `**/` to match at any depth. An ignored directory also excludes files passed to `check` explicitly ([#5](https://github.com/idanlevi1/rtlify/issues/5), [#15](https://github.com/idanlevi1/rtlify/pull/15), thanks [@Eljees](https://github.com/Eljees)).
+
+### Fixed
+- i18n mode now flags hardcoded Hebrew/Arabic text that follows a self-closing tag such as `<br />` inside the same element ([#12](https://github.com/idanlevi1/rtlify/issues/12), [#13](https://github.com/idanlevi1/rtlify/pull/13), thanks [@DEMONCODEX](https://github.com/DEMONCODEX)).
+- i18n mode now flags hardcoded Hebrew/Arabic JSX text mixed with an expression, such as `שלום {name}`. Lines that are only expressions or `t(...)` calls stay unflagged ([#11](https://github.com/idanlevi1/rtlify/issues/11), [#14](https://github.com/idanlevi1/rtlify/pull/14), thanks [@mahabub407](https://github.com/mahabub407)).
+
 ## 0.5.1
 
 ### Fixed
