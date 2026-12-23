@@ -212,7 +212,7 @@ npx rtlify-ai check src/ --ignore "src/vendor" --ignore "src/**/*.generated.tsx"
 A directory match excludes everything under it, including files passed
 explicitly. `*` matches zero or more characters within one path component,
 `?` matches one character within a component, and `**` as a whole component
-matches zero or more directories. Built-in directory exclusions still apply.
+matches zero or more directories. Unlike `.gitignore`, a pattern without a directory only matches at the project root: `*.generated.tsx` skips `./x.generated.tsx` but not `src/x.generated.tsx`, so use `**/*.generated.tsx` to match at any depth. Built-in directory exclusions still apply.
 
 | Exit code | Meaning |
 |---|---|
