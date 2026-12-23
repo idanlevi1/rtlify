@@ -1,5 +1,5 @@
 import { readFile, readdir, realpath, stat } from "node:fs/promises";
-import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export interface Pattern {
   regex: RegExp;
@@ -277,12 +277,43 @@ export function scanContent(content: string, patterns: Pattern[]): Violation[] {
   return violations;
 }
 
-async function walk(dir: string, root: string, out: string[]): Promise<void> {
+// A globstar moves across whole path components; other wildcards stay within one.
+function compileIgnore(glob: string): (RegExp | null)[] {
+  const parts = glob.replace(/^(?:\.\/)+/, "").replace(/\/+$/, "").split("/");
+  if (!glob.trim() || isAbsolute(glob) || /^[a-z]:/i.test(glob) || glob.includes("\\") ||
+      parts.some((part) => part === "" || part === "." || part === "..")) {
+    throw new Error("--ignore expects a project-relative pattern using / separators");
+  }
+  return parts.map((part) => part === "**" ? null : new RegExp(
+    "^" + part.replace(/[.\\+^$()[\]{}|]/g, "\\$&")
+      .replace(/\*+/g, "[^/]*").replace(/\?/g, "[^/]") + "$",
+  ));
+}
+
+function matchesIgnore(path: string[], pattern: (RegExp | null)[]): boolean {
+  let positions = [0];
+  for (const component of pattern) {
+    if (component === null) {
+      const start = positions[0];
+      positions = Array.from({ length: path.length - start + 1 }, (_, i) => start + i);
+    } else {
+      positions = positions.filter((i) => i < path.length && component.test(path[i])).map((i) => i + 1);
+      if (positions.length === 0) return false;
+    }
+  }
+  // A match at an ancestor excludes its descendants, including explicit targets.
+  return true;
+}
+
+async function walk(
+  dir: string, root: string, out: string[], isIgnored: (path: string) => boolean,
+): Promise<void> {
   let entries;
   try { entries = await readdir(dir, { withFileTypes: true }); } catch { return; }
   for (const entry of entries) {
     if (SKIP_DIRS.has(entry.name)) continue;
     const fullPath = join(dir, entry.name);
+    if (isIgnored(fullPath)) continue;
 
     // Resolve symlinks and verify they stay within the project root
     let real: string;
@@ -295,7 +326,7 @@ async function walk(dir: string, root: string, out: string[]): Promise<void> {
       if (isDir && real === root) continue; // link back to root — avoid loops
     }
 
-    if (isDir) await walk(fullPath, root, out);
+    if (isDir) await walk(fullPath, root, out, isIgnored);
     else if (isScannable(entry.name)) out.push(fullPath);
   }
 }
@@ -304,7 +335,17 @@ async function walk(dir: string, root: string, out: string[]): Promise<void> {
  * Collect scannable files under `targets` (files or directories), relative to `cwd`.
  * Everything must stay inside the real path of `cwd`.
  */
-export async function collectFiles(cwd: string, targets: string[] = ["."]): Promise<string[]> {
+export async function collectFiles(
+  cwd: string, targets: string[] = ["."], ignore: string[] = [],
+): Promise<string[]> {
+  const patterns = ignore.map(compileIgnore);
+  const isIgnored = (path: string) => {
+    if (patterns.length === 0) return false;
+    const name = relative(cwd, path);
+    if (name === "") return false;
+    const components = name.split(sep);
+    return patterns.some((pattern) => matchesIgnore(components, pattern));
+  };
   const root = await realpath(cwd);
   const files = new Set<string>();
   for (const target of targets) {
@@ -312,10 +353,11 @@ export async function collectFiles(cwd: string, targets: string[] = ["."]): Prom
     let real: string;
     try { real = await realpath(abs); } catch { throw new Error(`Path not found: ${target}`); }
     if (!isInside(root, real)) throw new Error(`Path is outside the project: ${target}`);
+    if (isIgnored(abs)) continue;
     const s = await stat(real);
     if (s.isDirectory()) {
       const found: string[] = [];
-      await walk(abs, root, found);
+      await walk(abs, root, found, isIgnored);
       found.forEach((f) => files.add(f));
     } else if (isScannable(abs)) {
       files.add(abs);
