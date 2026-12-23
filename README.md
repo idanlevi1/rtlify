@@ -194,6 +194,8 @@ npx rtlify-ai check
 
 Scans `.js` `.jsx` `.ts` `.tsx` `.mjs` `.cjs` `.css` `.scss` `.sass` `.less` `.vue` `.svelte` `.astro` `.html` — physical CSS (`margin-left`, `left:`, `text-align: right`), inline and React Native styles (`marginLeft`, `paddingRight`), and physical Tailwind classes (`ml-4`, `md:pl-2`, `text-left`, `rounded-tl`, `border-l`…).
 
+In **i18n mode** (`init --i18n`) it also flags hardcoded Hebrew/Arabic UI text, including JSX text on its own line, text mixed with `{expressions}`, and text after `<br />`. Lines that are only `t(...)` calls, comments or template strings stay unflagged.
+
 **Tailwind `space-x-*` / `divide-x-*`** depend on your Tailwind version, which `check` reads from `package.json` / `node_modules` (walking up, so monorepos work). On **v3** they use physical margins and borders, so a missing `rtl:space-x-reverse` / `rtl:divide-x-reverse` is flagged. On **v4** they already flip in RTL, so the `rtl:*-reverse` class is what's flagged. If the version can't be detected, both checks are skipped.
 
 ```bash
